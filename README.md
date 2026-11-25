@@ -5,9 +5,13 @@ The primary goal of this project is to learn network programming, packet capture
 
 ## Goals
 **Network Analysis:** Capture and analyze network traffic to better understand how devices communicate.
+
 **Device Management:** Allow for manual labeling and grouping network devices by MAC address.
+
 **Traffic Monitoring:** Track network usage over time (bandwidth consumption, packet counts).
+
 **Modern UI:** Develop a more modern interface, hopefully a bit better than WireShark
+
 **Security Analysis:** Explore potential malware detection (very tentative goal).
 
 ## Status

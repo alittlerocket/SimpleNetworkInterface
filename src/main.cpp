@@ -19,15 +19,13 @@ void packet_callback(
     const unsigned char* packet
 )
 {
-    // Just a dump function.
+    // Just a dump function. It also caps the printed output to 16 bytes.
     const int bytes_to_print = std::min(
         static_cast<int>(header->caplen),
         16
     );
 
-    std::cout << "\nPacket captured!\n";
-
-    std::cout << "Timestamp: "
+    std::cout << "\nTimestamp: "
             << header->ts.tv_sec
             << "."
             << header->ts.tv_usec
@@ -58,7 +56,7 @@ void packet_callback(
 
 int main(int argc, char* argv[])
 {
-    // You know I STILL don't know why we do this.
+    // We do this because pcap_findalldevs expects a ptr to the error buffer.
     char error_buffer[PCAP_ERRBUF_SIZE]{};
 
     // discover all available network interfaces
@@ -97,11 +95,11 @@ int main(int argc, char* argv[])
 
     // opening the capture session
     pcap_t* handle = pcap_open_live(
-        interface_name.c_str(),
-        65535,
-        1,
-        1000,
-        error_buffer
+        interface_name.c_str(), // device
+        262144, // snaplen
+        1, // promisc mode on, aka any packet u can capture that isn't addressed to our device will show
+        100, // to_ms
+        error_buffer // errbuf
     );
 
     // What if it failed?
