@@ -1,0 +1,1 @@
+Capture -> Decode -> Aggregate -> Analyze -> UI
