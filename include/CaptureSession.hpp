@@ -5,6 +5,7 @@
 class CaptureSession
 {
     public:
+        // Allowing the user to choose how to handle the function.
         using PacketHandler = std::function<void(const pcap_pkthdr&, const unsigned char*)>;
 
         CaptureSession(
@@ -16,18 +17,24 @@ class CaptureSession
         ); 
         ~CaptureSession();
 
-        void open_capture();
-
+        // the function that allows user to set said function.
         void set_handler(PacketHandler packet_handler);
 
+        // start looping through the packets.
         void start_loop(int packet_count = 10);
 
-    private: 
+    private:
+        // creates the session.
+        void open_capture();
+
         pcap_t* _handle; // Handle when opening the capture session
         char error_buffer[PCAP_ERRBUF_SIZE]{}; // errbuf
 
         PacketHandler _packet_handler;
 
-        const std::string _interface; 
+        // network interface
+        const std::string _interface;
+
+        // pcap open live inputs
         int _snaplen, _promiscMode, _delayMs;
 };

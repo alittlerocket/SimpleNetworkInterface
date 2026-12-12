@@ -10,7 +10,9 @@ CaptureSession::CaptureSession(
     int delayMs    
 ) : _interface(interface), _packet_handler(std::move(packet_handler)), 
     _snaplen(snaplen), _promiscMode(promiscMode), _delayMs(delayMs) 
-{};
+{
+    open_capture();
+};
 
 CaptureSession::~CaptureSession()
 {

@@ -4,6 +4,7 @@
 #include <cstdlib>
 #include <iomanip>
 #include <iostream>
+#include <pcap/dlt.h>
 #include <string>
 #include <pcap/pcap.h>
 
@@ -42,59 +43,76 @@ void print_packet(const pcap_pkthdr& header, const unsigned char* packet)
 
 int main(int argc, char* argv[])
 {
-    // pcap_findalldevs expects a pointer to an error buffer.
     char error_buffer[PCAP_ERRBUF_SIZE]{};
 
-    // discover all available network interfaces
-    pcap_if_t* interfaces = nullptr;
-    if (pcap_findalldevs(&interfaces, error_buffer) == -1)
+    pcap_t* handle = pcap_open_live(
+        "wlan0",
+        262144,
+        1,
+        100,
+        error_buffer
+    );
+
+    if (pcap_datalink(handle) != DLT_EN10MB)
     {
-        std::cerr << error_buffer << '\n';
-        return 1;
+        std::cerr << "Not Ethernet" << std::endl;
+        return EXIT_FAILURE;
     }
-
-    for (pcap_if_t* dev = interfaces; dev != nullptr; dev = dev->next)
-    {
-        std::cout << dev->name;
-        if (dev->description)
-        {
-            std::cout << " - " << dev->description;
-        }
-        else
-        {
-            std::cout << " - " << "No desc data available";
-        }
-        std::cout << '\n';
-    }
-
-    // cli-arguments and cleanup
-    if (argc < 2)
-    {
-        std::cout << "\nUsage: " << argv[0] << " <interface>\n";
-        pcap_freealldevs(interfaces);
-        return 0;
-    }
-    const std::string interface_name = argv[1];
-
-    // freeing here because we don't need them.
-    pcap_freealldevs(interfaces);
-
-    try
-    {
-        // Here we can decide how we handle the packets.
-        CaptureSession session(interface_name, print_packet);
-
-        // open session.
-        session.open_capture();
-
-        // doing the packet callbacks.
-        session.start_loop(10);
-    }
-    catch (const std::exception& e)
-    {
-        std::cerr << e.what() << '\n';
-        return 1;
-    }
-
     return EXIT_SUCCESS;
 }
+
+// int main(int argc, char* argv[])
+// {
+//     // pcap_findalldevs expects a pointer to an error buffer.
+//     char error_buffer[PCAP_ERRBUF_SIZE]{};
+
+//     // discover all available network interfaces
+//     pcap_if_t* interfaces = nullptr;
+//     if (pcap_findalldevs(&interfaces, error_buffer) == -1)
+//     {
+//         std::cerr << error_buffer << '\n';
+//         return 1;
+//     }
+
+//     for (pcap_if_t* dev = interfaces; dev != nullptr; dev = dev->next)
+//     {
+//         std::cout << dev->name;
+//         if (dev->description)
+//         {
+//             std::cout << " - " << dev->description;
+//         }
+//         else
+//         {
+//             std::cout << " - " << "No desc data available";
+//         }
+//         std::cout << '\n';
+//     }
+
+//     // cli-arguments and cleanup
+//     if (argc < 2)
+//     {
+//         std::cout << "\nUsage: " << argv[0] << " <interface>\n";
+//         pcap_freealldevs(interfaces);
+//         return 0;
+//     }
+//     const std::string interface_name = argv[1];
+
+//     // freeing here because we don't need them.
+//     pcap_freealldevs(interfaces);
+
+//     try
+//     {
+//         // Here we can decide how we handle the packets.
+//         CaptureSession session(interface_name, print_packet);
+
+//         // doing the packet callbacks.
+//         session.start_loop(10);
+//     }
+//     catch (const std::exception& e)
+//     {
+//         std::cerr << e.what() << '\n';
+//         return 1;
+//     }
+
+//     return EXIT_SUCCESS;
+// }
