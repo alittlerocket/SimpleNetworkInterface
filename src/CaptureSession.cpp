@@ -75,6 +75,4 @@ void CaptureSession::start_loop(int packet_count)
                 break;
         }
     }
-
-    std::cout << "Done\n";
 }
