@@ -53,17 +53,41 @@ struct ArpPacket
     Ipv4Address target_ip{};
 };
 
+
+/*
+structure:
+    - 0 version (high 4 bits) and ihl (low 4 bits)
+    - 1 DSCP and ECN
+    - 2-3 total length (header + payload)
+    - 4-5 identification
+    - 6-7 flags (top 3 bits) and fragment offset (low 13)
+    - 8 TTL
+    - 9 protocol (6=tcp, 17=udp, 1=ICMP)
+    - 10-11 (header checksum)
+    - 12-15 source ip
+    - 16-19 dest ip
+    - 20 options if IHL>5
+*/
 struct Ipv4Header
 {
-    Ipv4Address src{};
-    Ipv4Address dst{};
-    uint8_t     header_length = 0;
-    uint8_t     ttl = 0;
-    uint8_t     protocol = 0;
-    uint16_t    total_length = 0;
-    uint16_t    fragment_offset = 0;
-    bool        more_fragments = false;
-    bool        dont_fragment = false;
+    uint8_t     version = 0;          // byte 0, high 4 bits (always 4)
+    uint8_t     ihl = 0;              // byte 0, low 4 bits (header length in 4-byte words)
+    uint8_t     dscp = 0;             // byte 1, high 6 bits
+    uint8_t     ecn = 0;              // byte 1, low 2 bits
+    uint16_t    total_length = 0;     // bytes 2-3 (header + payload)
+    uint16_t    identification = 0;   // bytes 4-5
+    uint8_t     flags = 0;            // bytes 6-7, top 3 bits: 0b100 reserved, 0b010 DF, 0b001 MF
+    uint16_t    fragment_offset = 0;  // bytes 6-7, low 13 bits (in 8-byte units)
+    uint8_t     ttl = 0;              // byte 8
+    uint8_t     protocol = 0;         // byte 9 (IP_PROTO_*)
+    uint16_t    checksum = 0;         // bytes 10-11
+    Ipv4Address src{};                // bytes 12-15
+    Ipv4Address dst{};                // bytes 16-19
+
+    // Header length in bytes, including options (IHL counts 4-byte words).
+    size_t header_length() const { return static_cast<size_t>(ihl) * 4; }
+    bool dont_fragment()  const { return flags & 0x2; }
+    bool more_fragments() const { return flags & 0x1; }
 };
 
 struct Ipv6Header
