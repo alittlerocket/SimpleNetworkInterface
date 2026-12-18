@@ -1,3 +1,6 @@
+#ifndef PARSERS_HPP
+#define PARSERS_HPP
+
 #include <PacketTypes.hpp>
 #include <pcap/pcap.h>
 
@@ -71,3 +74,5 @@ std::optional<size_t> parse_icmp(const uint8_t* data, size_t len, ParsedPacket& 
 // Runs the whole chain: Ethernet -> ARP / IPv4 / IPv6 -> TCP / UDP / ICMP.
 // Returns nullopt only if even the Ethernet header is unusable.
 std::optional<ParsedPacket> parse_packet(const pcap_pkthdr& header, const uint8_t* packet);
+
+#endif

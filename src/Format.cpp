@@ -12,118 +12,151 @@ namespace
         return is_v6 ? "[" + ip + "]:" + std::to_string(*port)
                      : ip + ":" + std::to_string(*port);
     }
+}
 
-    // "SYN,ACK" etc.
-    std::string tcp_flags_to_string(const TcpFlags& f)
+// Layer 2
+
+std::string EthernetHeader::to_string() const
+{
+    char type[7];   // "0x" + 4 hex digits + terminating null
+    std::snprintf(type, sizeof(type), "0x%04x", ethertype);
+    return src.to_string() + " -> " + dst.to_string() + " ethertype " + type;
+}
+
+// Layer 3
+
+std::string ArpPacket::to_string() const
+{
+    if (opcode == 1)
+        return "ARP who-has " + target_ip.to_string() + " tell " + sender_ip.to_string();
+    if (opcode == 2)
+        return "ARP " + sender_ip.to_string() + " is-at " + sender_mac.to_string();
+    return "ARP opcode " + std::to_string(opcode);
+}
+
+std::string Ipv4Header::to_string() const
+{
+    std::string s = "IPv4 " + src.to_string() + " -> " + dst.to_string() +
+                    " proto " + std::to_string(protocol) +
+                    " ttl " + std::to_string(ttl) +
+                    " len " + std::to_string(total_length);
+    if (dont_fragment())  s += " [DF]";
+    if (more_fragments()) s += " [MF]";
+    if (fragment_offset)  s += " frag " + std::to_string(fragment_offset);
+    return s;
+}
+
+std::string Ipv6Header::to_string() const
+{
+    return "IPv6 " + src.to_string() + " -> " + dst.to_string() +
+           " next " + std::to_string(next_header) +
+           " hop " + std::to_string(hop_limit) +
+           " len " + std::to_string(payload_length);
+}
+
+// Layer 4
+
+std::string TcpFlags::to_string() const
+{
+    std::string s;
+    auto add = [&s](bool on, const char* name)
     {
-        std::string s;
-        auto add = [&s](bool on, const char* name)
-        {
-            if (!on) return;
-            if (!s.empty()) s += ',';
-            s += name;
-        };
-        add(f.syn, "SYN");
-        add(f.ack, "ACK");
-        add(f.fin, "FIN");
-        add(f.rst, "RST");
-        add(f.psh, "PSH");
-        add(f.urg, "URG");
-        return s;
-    }
+        if (!on) return;
+        if (!s.empty()) s += ',';
+        s += name;
+    };
+    add(syn, "SYN");
+    add(ack, "ACK");
+    add(fin, "FIN");
+    add(rst, "RST");
+    add(psh, "PSH");
+    add(urg, "URG");
+    return s;
 }
 
-std::string mac_to_string(const MacAddress& mac)
+std::string TcpHeader::to_string() const
 {
-    char buf[18];   // 17 characters + terminating null
-    std::snprintf(buf, sizeof(buf), "%02x:%02x:%02x:%02x:%02x:%02x",
-                  mac[0], mac[1], mac[2], mac[3], mac[4], mac[5]);
-    return buf;
+    return "TCP " + std::to_string(src_port) + " -> " + std::to_string(dst_port) +
+           " [" + flags.to_string() + "]" +
+           " seq " + std::to_string(seq) +
+           " ack " + std::to_string(ack);
 }
 
-std::string ipv4_to_string(const Ipv4Address& ip)
+std::string UdpHeader::to_string() const
 {
-    char buf[16];   // "255.255.255.255" + terminating null
-    std::snprintf(buf, sizeof(buf), "%d.%d.%d.%d", ip[0], ip[1], ip[2], ip[3]);
-    return buf;
+    return "UDP " + std::to_string(src_port) + " -> " + std::to_string(dst_port) +
+           " len " + std::to_string(length);
 }
 
-std::string ipv6_to_string(const Ipv6Address& ip)
+std::string IcmpHeader::to_string() const
 {
-    // Eight 16-bit groups in hex. The "::" shorthand is skipped for simplicity.
+    return "ICMP type " + std::to_string(type) + " code " + std::to_string(code);
+}
+
+// Whole packet
+
+std::string ParsedPacket::to_string() const
+{
     std::ostringstream os;
-    os << std::hex;
-    for (size_t i = 0; i < 8; ++i)
+    os << ethernet.src.to_string() << " -> " << ethernet.dst.to_string();
+
+    if (vlan_id) os << " vlan " << *vlan_id;
+
+    const NetworkProtocol l3 = network_protocol();
+    switch (l3)
     {
-        if (i != 0) os << ':';
-        os << ((ip[2 * i] << 8) | ip[2 * i + 1]);
+        case NetworkProtocol::Arp:
+            os << " | " << arp->to_string();
+            break;
+
+        case NetworkProtocol::Ipv4:
+        case NetworkProtocol::Ipv6:
+        {
+            const bool is_v6 = (l3 == NetworkProtocol::Ipv6);
+
+            std::optional<uint16_t> src_port, dst_port;
+            std::string proto;
+
+            switch (transport_protocol())
+            {
+                case TransportProtocol::Tcp:
+                    src_port = tcp->src_port;
+                    dst_port = tcp->dst_port;
+                    proto = "TCP [" + tcp->flags.to_string() + "]";
+                    break;
+                case TransportProtocol::Udp:
+                    src_port = udp->src_port;
+                    dst_port = udp->dst_port;
+                    proto = "UDP";
+                    break;
+                case TransportProtocol::Icmp:
+                    proto = icmp->to_string();
+                    break;
+                case TransportProtocol::None:
+                    proto = "proto " + std::to_string(is_v6 ? ipv6->next_header
+                                                            : ipv4->protocol);
+                    break;
+            }
+
+            const std::string src = is_v6 ? ipv6->src.to_string() : ipv4->src.to_string();
+            const std::string dst = is_v6 ? ipv6->dst.to_string() : ipv4->dst.to_string();
+
+            os << " | " << (is_v6 ? "IPv6 " : "IPv4 ")
+               << endpoint(src, is_v6, src_port) << " -> "
+               << endpoint(dst, is_v6, dst_port) << ' ' << proto;
+            break;
+        }
+
+        case NetworkProtocol::None:
+            os << " | ethertype 0x" << std::hex << ethernet.ethertype << std::dec;
+            break;
     }
+
+    os << " | " << wire_length << " B";
     return os.str();
 }
 
 std::string summarize_packet(const ParsedPacket& pkt)
 {
-    std::ostringstream os;
-    os << mac_to_string(pkt.ethernet.src) << " -> " << mac_to_string(pkt.ethernet.dst);
-
-    if (pkt.vlan_id) os << " vlan " << *pkt.vlan_id;
-
-    if (pkt.arp)
-    {
-        const ArpPacket& a = *pkt.arp;
-        if (a.opcode == 1)
-            os << " | ARP who-has " << ipv4_to_string(a.target_ip)
-               << " tell " << ipv4_to_string(a.sender_ip);
-        else if (a.opcode == 2)
-            os << " | ARP " << ipv4_to_string(a.sender_ip)
-               << " is-at " << mac_to_string(a.sender_mac);
-        else
-            os << " | ARP opcode " << a.opcode;
-    }
-    else if (pkt.ipv4 || pkt.ipv6)
-    {
-        const bool is_v6 = pkt.ipv6.has_value();
-
-        std::optional<uint16_t> src_port, dst_port;
-        std::string proto;
-
-        if (pkt.tcp)
-        {
-            src_port = pkt.tcp->src_port;
-            dst_port = pkt.tcp->dst_port;
-            proto = "TCP [" + tcp_flags_to_string(pkt.tcp->flags) + "]";
-        }
-        else if (pkt.udp)
-        {
-            src_port = pkt.udp->src_port;
-            dst_port = pkt.udp->dst_port;
-            proto = "UDP";
-        }
-        else if (pkt.icmp)
-        {
-            proto = "ICMP type " + std::to_string(pkt.icmp->type) +
-                    " code " + std::to_string(pkt.icmp->code);
-        }
-        else
-        {
-            proto = "proto " + std::to_string(is_v6 ? pkt.ipv6->next_header
-                                                    : pkt.ipv4->protocol);
-        }
-
-        const std::string src = is_v6 ? ipv6_to_string(pkt.ipv6->src)
-                                      : ipv4_to_string(pkt.ipv4->src);
-        const std::string dst = is_v6 ? ipv6_to_string(pkt.ipv6->dst)
-                                      : ipv4_to_string(pkt.ipv4->dst);
-
-        os << " | " << (is_v6 ? "IPv6 " : "IPv4 ")
-           << endpoint(src, is_v6, src_port) << " -> "
-           << endpoint(dst, is_v6, dst_port) << ' ' << proto;
-    }
-    else
-    {
-        os << " | ethertype 0x" << std::hex << pkt.ethernet.ethertype << std::dec;
-    }
-
-    os << " | " << pkt.wire_length << " B";
-    return os.str();
+    return pkt.to_string();
 }

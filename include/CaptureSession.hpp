@@ -1,3 +1,6 @@
+#ifndef CAPTURE_SESSION_HPP
+#define CAPTURE_SESSION_HPP
+
 #include <functional>
 #include <string>
 #include <pcap/pcap.h>
@@ -38,3 +41,5 @@ class CaptureSession
         // pcap open live inputs
         int _snaplen, _promiscMode, _delayMs;
 };
+
+#endif

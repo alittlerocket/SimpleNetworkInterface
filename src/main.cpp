@@ -1,3 +1,4 @@
+#include "DeviceRegistry.hpp"
 #include <Format.hpp>
 #include <Parsers.hpp>
 #include <CaptureSession.hpp>
@@ -14,17 +15,25 @@ int main(int argc, char* argv[])
     std::string interface_name = argv[1];
     int num_packets = std::stoi(argv[2]);
 
-    auto handler = [](const pcap_pkthdr& header, const unsigned char* packet)
+    DeviceRegistry dr; 
+    auto handler = [&dr](const pcap_pkthdr& header, const unsigned char* packet)
     {
         if (const auto pkt = parse_packet(header, packet))
         {
             std::cout << summarize_packet(*pkt) << '\n';
+            dr.observe(*pkt);
         }
     };
 
     CaptureSession session(interface_name, handler);
 
     session.start_loop(num_packets);
+
+    std::cout << "\nDEVICE LIST" << std::endl;
+    for (auto& d : dr._devices)
+    {
+        std::cout << d.first.to_string() << std::endl;
+    }
 
     return EXIT_SUCCESS;
 }

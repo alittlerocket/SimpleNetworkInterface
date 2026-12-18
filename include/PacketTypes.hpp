@@ -1,36 +1,11 @@
-#pragma once
+#ifndef PACKET_TYPES_HPP
+#define PACKET_TYPES_HPP
 
-#include <array>
-#include <cstddef>
-#include <cstdint>
 #include <optional>
+#include <string>
 #include <sys/time.h>
 
-// Address types
-using MacAddress  = std::array<uint8_t, 6>;
-using Ipv4Address = std::array<uint8_t, 4>;   // network order, as on the wire
-using Ipv6Address = std::array<uint8_t, 16>;
-
-// Protocol constants
-inline constexpr uint16_t ETHERTYPE_IPV4 = 0x0800;
-inline constexpr uint16_t ETHERTYPE_ARP  = 0x0806;
-inline constexpr uint16_t ETHERTYPE_VLAN = 0x8100;
-inline constexpr uint16_t ETHERTYPE_IPV6 = 0x86DD;
-
-inline constexpr uint8_t IP_PROTO_ICMP   = 1;
-inline constexpr uint8_t IP_PROTO_TCP    = 6;
-inline constexpr uint8_t IP_PROTO_UDP    = 17;
-inline constexpr uint8_t IP_PROTO_ICMPV6 = 58;
-
-// Minimum header sizes in bytes (used for bounds checks while parsing)
-inline constexpr size_t ETHERNET_HEADER_SIZE = 14;
-inline constexpr size_t VLAN_TAG_SIZE        = 4;
-inline constexpr size_t ARP_IPV4_SIZE        = 28;
-inline constexpr size_t IPV4_MIN_HEADER_SIZE = 20;
-inline constexpr size_t IPV6_HEADER_SIZE     = 40;
-inline constexpr size_t TCP_MIN_HEADER_SIZE  = 20;
-inline constexpr size_t UDP_HEADER_SIZE      = 8;
-inline constexpr size_t ICMP_MIN_HEADER_SIZE = 8;
+#include <Address.hpp>
 
 // Layer 2
 struct EthernetHeader
@@ -38,6 +13,9 @@ struct EthernetHeader
     MacAddress dst{};
     MacAddress src{};
     uint16_t   ethertype = 0;
+
+    // "aa:bb:cc:00:11:22 -> ff:ff:ff:ff:ff:ff ethertype 0x0806"
+    std::string to_string() const;
 };
 
 // Layer 3
@@ -51,6 +29,9 @@ struct ArpPacket
     Ipv4Address sender_ip{};
     MacAddress  target_mac{};
     Ipv4Address target_ip{};
+
+    // "ARP who-has 192.168.1.1 tell 192.168.1.20" / "ARP 192.168.1.1 is-at aa:..:01"
+    std::string to_string() const;
 };
 
 
@@ -88,6 +69,9 @@ struct Ipv4Header
     size_t header_length() const { return static_cast<size_t>(ihl) * 4; }
     bool dont_fragment()  const { return flags & 0x2; }
     bool more_fragments() const { return flags & 0x1; }
+
+    // "IPv4 192.168.1.20 -> 203.0.113.7 proto 6 ttl 64 len 60 [DF]"
+    std::string to_string() const;
 };
 
 struct Ipv6Header
@@ -97,6 +81,9 @@ struct Ipv6Header
     uint8_t     next_header = 0;
     uint8_t     hop_limit = 0;
     uint16_t    payload_length = 0;
+
+    // "IPv6 fe80:0:0:0:... -> ff02:0:0:0:... next 17 hop 255 len 40"
+    std::string to_string() const;
 };
 
 // Layer 4
@@ -108,6 +95,9 @@ struct TcpFlags
     bool psh = false;
     bool ack = false;
     bool urg = false;
+
+    // "SYN,ACK" (empty if no flags are set)
+    std::string to_string() const;
 };
 
 struct TcpHeader
@@ -118,6 +108,9 @@ struct TcpHeader
     uint32_t ack = 0;
     uint8_t  header_length = 0; 
     TcpFlags flags{};
+
+    // "TCP 51234 -> 443 [SYN,ACK] seq 1000 ack 2000"
+    std::string to_string() const;
 };
 
 struct UdpHeader
@@ -125,12 +118,36 @@ struct UdpHeader
     uint16_t src_port = 0;
     uint16_t dst_port = 0;
     uint16_t length = 0;
+
+    // "UDP 5353 -> 5353 len 40"
+    std::string to_string() const;
 };
 
 struct IcmpHeader
 {
     uint8_t type = 0;
     uint8_t code = 0;
+
+    // "ICMP type 8 code 0"
+    std::string to_string() const;
+};
+
+// Which layer 3 / layer 4 header was decoded. None means nothing was decoded
+// at that layer (unknown EtherType or protocol, truncated packet, ARP has no L4, ...).
+enum class NetworkProtocol : uint8_t
+{
+    None,
+    Arp,
+    Ipv4,
+    Ipv6,
+};
+
+enum class TransportProtocol : uint8_t
+{
+    None,
+    Tcp,
+    Udp,
+    Icmp,
 };
 
 // The result of decoding one captured packet
@@ -159,4 +176,28 @@ struct ParsedPacket
     // and how many payload bytes were actually captured.
     size_t payload_offset = 0;
     size_t payload_length = 0;
+
+    // Derived from the optionals above, so they can never disagree with them.
+    NetworkProtocol network_protocol() const
+    {
+        if (arp)  return NetworkProtocol::Arp;
+        if (ipv4) return NetworkProtocol::Ipv4;
+        if (ipv6) return NetworkProtocol::Ipv6;
+        return NetworkProtocol::None;
+    }
+
+    TransportProtocol transport_protocol() const
+    {
+        if (tcp)  return TransportProtocol::Tcp;
+        if (udp)  return TransportProtocol::Udp;
+        if (icmp) return TransportProtocol::Icmp;
+        return TransportProtocol::None;
+    }
+
+    // One-line summary:
+    // "aa:..:01 -> ff:..:ff | ARP who-has 192.168.1.1 tell 192.168.1.20 | 42 B"
+    // "aa:..:01 -> bb:..:02 | IPv4 192.168.1.20:51234 -> 203.0.113.7:443 TCP [SYN] | 66 B"
+    std::string to_string() const;
 };
+
+#endif
