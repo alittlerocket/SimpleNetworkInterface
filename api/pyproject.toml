@@ -1,0 +1,17 @@
+[project]
+name = "netanalysis-api"
+version = "0.1.0"
+description = "HTTP API over the network usage database"
+readme = "README.md"
+# 3.11 is what Debian 12 ships, in case the server has to run it.
+requires-python = ">=3.11"
+dependencies = [
+    "fastapi>=0.115",
+    "uvicorn>=0.30",
+    # Uses the system libpq; install it with your distro's package manager.
+    "psycopg>=3.2",
+]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
