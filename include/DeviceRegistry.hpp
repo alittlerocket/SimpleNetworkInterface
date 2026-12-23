@@ -16,7 +16,6 @@ class DeviceRegistry
         // might eventualy write an API agent for this.
         void observe(const ParsedPacket& pkt);
 
-    
         std::unordered_map<MacAddress, Device, MacAddress::Hash> _devices;
 };
 
