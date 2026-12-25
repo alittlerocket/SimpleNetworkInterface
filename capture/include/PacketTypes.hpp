@@ -177,7 +177,7 @@ struct ParsedPacket
     size_t payload_offset = 0;
     size_t payload_length = 0;
 
-    // Derived from the optionals above, so they can never disagree with them.
+    // Derived from the optionals above
     NetworkProtocol network_protocol() const
     {
         if (arp)  return NetworkProtocol::Arp;

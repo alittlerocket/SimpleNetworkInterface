@@ -29,12 +29,38 @@ struct Ipv4Address : std::array<uint8_t, 4>
 {
     // "192.168.1.5"
     std::string to_string() const;
+
+    struct Hash
+    {
+        // 4 bytes pack losslessly into a uint32_t.
+        size_t operator()(const Ipv4Address& ip) const noexcept
+        {
+            uint32_t v = 0;
+            for (uint8_t b : ip) v = (v << 8) | b;
+            return std::hash<uint32_t>{}(v);
+        }
+    };
 };
 
 struct Ipv6Address : std::array<uint8_t, 16>
 {
     // "fe80:0:0:0:..." (not compressed)
     std::string to_string() const;
+
+    struct Hash
+    {
+        // 16 bytes don't fit in one integer: hash each 8-byte half and combine them.
+        size_t operator()(const Ipv6Address& ip) const noexcept
+        {
+            uint64_t hi = 0, lo = 0;
+            for (size_t i = 0; i < 8; ++i)  hi = (hi << 8) | ip[i];
+            for (size_t i = 8; i < 16; ++i) lo = (lo << 8) | ip[i];
+
+            size_t h = std::hash<uint64_t>{}(hi);
+            h ^= std::hash<uint64_t>{}(lo) + 0x9e3779b97f4a7c15ULL + (h << 6) + (h >> 2);
+            return h;
+        }
+    };
 };
 
 // Protocol constants
