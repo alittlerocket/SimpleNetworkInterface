@@ -1,34 +1,38 @@
 #include <DeviceRegistry.hpp>
+#include <Constants.hpp>
 
 namespace
 {
-    // Group (multicast/broadcast) addresses have the low bit of the first byte set.
-    bool is_unicast(const MacAddress& mac) { return !(mac[0] & 0x01); }
+    bool is_unicast(const MacAddress& mac) { return !(mac[0] & MAC_GROUP_BIT); }
 
     // Only LAN addresses are attributed to a device. Packets from the router carry
     // internet source IPs, which must not be credited to the router's MAC.
     bool is_local(const Ipv4Address& ip)
     {
-        return ip[0] == 10 ||
-               (ip[0] == 172 && (ip[1] & 0xF0) == 16) ||
-               (ip[0] == 192 && ip[1] == 168) ||
-               (ip[0] == 169 && ip[1] == 254);
+        return ip[0] == IPV4_PRIVATE_A_FIRST ||
+               (ip[0] == IPV4_PRIVATE_B_FIRST && (ip[1] & IPV4_PRIVATE_B_MASK) == IPV4_PRIVATE_B_PREFIX) ||
+               (ip[0] == IPV4_PRIVATE_C_FIRST && ip[1] == IPV4_PRIVATE_C_SECOND) ||
+               (ip[0] == IPV4_LINK_LOCAL_FIRST && ip[1] == IPV4_LINK_LOCAL_SECOND);
     }
 
     // Link-local (fe80::/10) and unique-local (fc00::/7) only.
     bool is_local(const Ipv6Address& ip)
     {
-        return (ip[0] == 0xFE && (ip[1] & 0xC0) == 0x80) || (ip[0] & 0xFE) == 0xFC;
+        return (ip[0] == IPV6_LINK_LOCAL_FIRST &&
+                (ip[1] & IPV6_LINK_LOCAL_SECOND_MASK) == IPV6_LINK_LOCAL_SECOND_PREFIX) ||
+               (ip[0] & IPV6_UNIQUE_LOCAL_FIRST_MASK) == IPV6_UNIQUE_LOCAL_FIRST_PREFIX;
     }
 }
 
 Device& DeviceRegistry::get_or_add(const MacAddress& mac, const timeval& now)
 {
-    return _devices.try_emplace(mac, Device{
-        .mac        = mac,
-        .first_seen = now,
-        .last_seen  = now,
-    }).first->second;
+    auto [it, inserted] = _devices.try_emplace(mac);
+    if (inserted) {
+        it->second.mac = mac;
+        it->second.first_seen = now;
+        it->second.last_seen  = now;
+    }
+    return it->second;
 }
 
 void DeviceRegistry::observe(const ParsedPacket& pkt)
@@ -74,4 +78,10 @@ void DeviceRegistry::observe(const ParsedPacket& pkt)
 void DeviceRegistry::reset_windows()
 {
     for (auto& [mac, dev] : _devices) dev.reset_window();
+}
+
+
+const DeviceRegistry::DeviceMap& DeviceRegistry::get_devices() const
+{
+    return _devices;
 }

@@ -15,7 +15,7 @@ class CaptureSession
             const std::string interface,
             PacketHandler packet_handler,
             int snaplen = 262144,
-            int promiscMode = 0,
+            int promiscMode = 1,
             int delayMs = 100    
         ); 
         ~CaptureSession();

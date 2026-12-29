@@ -8,6 +8,8 @@
 
 class DeviceRegistry
 {
+    using DeviceMap = std::unordered_map<MacAddress, Device, MacAddress::Hash>;
+
     public:
         DeviceRegistry() {};
         ~DeviceRegistry() {};
@@ -18,12 +20,14 @@ class DeviceRegistry
 
         // Call after flushing the window counters to the database.
         void reset_windows();
-
-        std::unordered_map<MacAddress, Device, MacAddress::Hash> _devices;
+        
+        const DeviceMap& get_devices() const;
 
     private:
         // Finds the device for this MAC, adding it (first seen = now) if it's new.
         Device& get_or_add(const MacAddress& mac, const timeval& now);
+
+        DeviceMap _devices;
 };
 
 #endif

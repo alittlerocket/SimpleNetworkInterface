@@ -26,7 +26,7 @@ std::string Ipv6Address::to_string() const
     // Eight 16-bit groups in hex. The "::" shorthand is skipped for simplicity.
     std::ostringstream os;
     os << std::hex;
-    for (size_t i = 0; i < 8; ++i)
+    for (size_t i = 0; i < IPV6_GROUPS; ++i)
     {
         if (i != 0) os << ':';
         os << ((ip[2 * i] << 8) | ip[2 * i + 1]);

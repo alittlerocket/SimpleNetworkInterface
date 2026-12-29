@@ -1,11 +1,9 @@
-# Editors
 .vscode/
 
-# C++ (capture/): build output and Conan's per-machine presets
 build/
 CMakeUserPresets.json
 
-# Python (api/, reports/)
+# python
 .venv/
 __pycache__/
 *.egg-info/
@@ -14,5 +12,5 @@ __pycache__/
 # Generated report files
 reports/output/
 
-# Local secrets such as database passwords
 .env
+docs/plan*

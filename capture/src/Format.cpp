@@ -27,9 +27,9 @@ std::string EthernetHeader::to_string() const
 
 std::string ArpPacket::to_string() const
 {
-    if (opcode == 1)
+    if (opcode == ARP_OP_REQUEST)
         return "ARP who-has " + target_ip.to_string() + " tell " + sender_ip.to_string();
-    if (opcode == 2)
+    if (opcode == ARP_OP_REPLY)
         return "ARP " + sender_ip.to_string() + " is-at " + sender_mac.to_string();
     return "ARP opcode " + std::to_string(opcode);
 }

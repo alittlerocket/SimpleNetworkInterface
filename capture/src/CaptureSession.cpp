@@ -1,5 +1,6 @@
 #include <CaptureSession.hpp>
 #include <iostream>
+#include <stdexcept>
 
 
 CaptureSession::CaptureSession(

@@ -1,6 +1,7 @@
 #include <PacketTypes.hpp>
 #include <Parsers.hpp>
 #include <Address.hpp>
+#include <Constants.hpp>
 #include <cstdint>
 #include <cstring>
 #include <optional>
@@ -32,19 +33,19 @@ std::optional<size_t> parse_ethernet(
     if (len < ETHERNET_HEADER_SIZE + VLAN_TAG_SIZE) return std::nullopt;
 
     // default ethernet header size
-    size_t offset = 14;
+    size_t offset = ETHERNET_HEADER_SIZE;
 
     // copy over dst and src
-    std::memcpy(out.ethernet.dst.data(), data, 6);
-    std::memcpy(out.ethernet.src.data(), data + 6, 6);
+    std::memcpy(out.ethernet.dst.data(), data + off::eth::DST, MAC_SIZE);
+    std::memcpy(out.ethernet.src.data(), data + off::eth::SRC, MAC_SIZE);
 
     // ethertype can be different if vlan
-    uint16_t ethertype = read_u16(data + 12);
+    uint16_t ethertype = read_u16(data + off::eth::ETHERTYPE);
     if (ethertype == ETHERTYPE_VLAN)
     {
-        uint16_t tci = read_u16(data + 14);
-        out.vlan_id = tci & 0x0FFF;
-        ethertype = read_u16(data + 16);
+        uint16_t tci = read_u16(data + off::eth::VLAN_TCI);
+        out.vlan_id = tci & VLAN_ID_MASK;
+        ethertype = read_u16(data + off::eth::VLAN_ETHERTYPE);
         offset += VLAN_TAG_SIZE;
     }
     out.ethernet.ethertype = ethertype;
@@ -60,35 +61,31 @@ std::optional<size_t> parse_ipv4(const uint8_t* data, size_t len, ParsedPacket& 
 
     Ipv4Header ip;
 
-    //byte 0
-    ip.version = data[0] >> 4;
-    ip.ihl = data[0] & 0x0F;
-    if (ip.version != 4 || ip.ihl < 5) return std::nullopt;
+    ip.version = data[off::ipv4::VERSION_IHL] >> VERSION_SHIFT;
+    ip.ihl = data[off::ipv4::VERSION_IHL] & LOW_NIBBLE_MASK;
+    if (ip.version != IPV4_VERSION || ip.ihl < IPV4_MIN_IHL) return std::nullopt;
 
-    const size_t header_length = static_cast<size_t>(ip.ihl) * 4;
+    const size_t header_length = static_cast<size_t>(ip.ihl) * WORD_SIZE;
     if (len < header_length) return std::nullopt;
 
-    // byte 1: DSCP (high 6 bits) and ECN (low 2 bits).
-    ip.dscp = data[1] >> 2;
-    ip.ecn = data[1] & 0x03;
+    // DSCP (high 6 bits) and ECN (low 2 bits).
+    ip.dscp = data[off::ipv4::DSCP_ECN] >> DSCP_SHIFT;
+    ip.ecn = data[off::ipv4::DSCP_ECN] & ECN_MASK;
 
-    //byte 2-3: total len
-    ip.total_length   = read_u16(data + 2);
+    ip.total_length   = read_u16(data + off::ipv4::TOTAL_LEN);
+    ip.identification = read_u16(data + off::ipv4::ID);
 
-    // byte 4-5: id
-    ip.identification = read_u16(data + 4);
+    // These bytes pack 3 flag bits and a 13-bit fragment offset.
+    const uint16_t flags_and_offset = read_u16(data + off::ipv4::FLAGS_FRAG);
+    ip.flags = static_cast<uint8_t>(flags_and_offset >> IPV4_FLAGS_SHIFT);
+    ip.fragment_offset = flags_and_offset & IPV4_FRAG_OFFSET_MASK;
 
-    // Bytes 6-7 pack 3 flag bits and a 13-bit fragment offset.
-    const uint16_t flags_and_offset = read_u16(data + 6);
-    ip.flags = static_cast<uint8_t>(flags_and_offset >> 13);
-    ip.fragment_offset = flags_and_offset & 0x1FFF;
+    ip.ttl = data[off::ipv4::TTL];
+    ip.protocol = data[off::ipv4::PROTOCOL];
+    ip.checksum = read_u16(data + off::ipv4::CHECKSUM);
 
-    ip.ttl = data[8];
-    ip.protocol = data[9];
-    ip.checksum = read_u16(data + 10);
-
-    std::memcpy(ip.src.data(), data + 12, 4);
-    std::memcpy(ip.dst.data(), data + 16, 4);
+    std::memcpy(ip.src.data(), data + off::ipv4::SRC, IPV4_ADDR_SIZE);
+    std::memcpy(ip.dst.data(), data + off::ipv4::DST, IPV4_ADDR_SIZE);
 
     out.ipv4 = ip;
     return header_length;   // the next parser starts after any options
@@ -100,18 +97,20 @@ std::optional<size_t> parse_arp(const uint8_t* data, size_t len, ParsedPacket& o
     if (len < ARP_IPV4_SIZE) return std::nullopt;
 
     // We only handle ARP for IPv4 over Ethernet.
-    if (read_u16(data) != 1 || read_u16(data + 2) != ETHERTYPE_IPV4 ||
-        data[4] != 6 || data[5] != 4)
+    if (read_u16(data + off::arp::HW_TYPE) != ARP_HW_ETHERNET ||
+        read_u16(data + off::arp::PROTO_TYPE) != ETHERTYPE_IPV4 ||
+        data[off::arp::HW_LEN] != MAC_SIZE ||
+        data[off::arp::PROTO_LEN] != IPV4_ADDR_SIZE)
     {
         return std::nullopt;
     }
 
     ArpPacket arp;
-    arp.opcode = read_u16(data + 6);
-    std::memcpy(arp.sender_mac.data(), data + 8,  6);
-    std::memcpy(arp.sender_ip.data(),  data + 14, 4);
-    std::memcpy(arp.target_mac.data(), data + 18, 6);
-    std::memcpy(arp.target_ip.data(),  data + 24, 4);
+    arp.opcode = read_u16(data + off::arp::OPCODE);
+    std::memcpy(arp.sender_mac.data(), data + off::arp::SENDER_MAC, MAC_SIZE);
+    std::memcpy(arp.sender_ip.data(),  data + off::arp::SENDER_IP,  IPV4_ADDR_SIZE);
+    std::memcpy(arp.target_mac.data(), data + off::arp::TARGET_MAC, MAC_SIZE);
+    std::memcpy(arp.target_ip.data(),  data + off::arp::TARGET_IP,  IPV4_ADDR_SIZE);
 
     out.arp = arp;
     return ARP_IPV4_SIZE;
@@ -121,14 +120,14 @@ std::optional<size_t> parse_arp(const uint8_t* data, size_t len, ParsedPacket& o
 std::optional<size_t> parse_ipv6(const uint8_t* data, size_t len, ParsedPacket& out)
 {
     if (len < IPV6_HEADER_SIZE) return std::nullopt;
-    if ((data[0] >> 4) != 6) return std::nullopt;
+    if ((data[off::ipv6::VERSION] >> VERSION_SHIFT) != IPV6_VERSION) return std::nullopt;
 
     Ipv6Header ip;
-    ip.payload_length = read_u16(data + 4);
-    ip.next_header    = data[6];
-    ip.hop_limit      = data[7];
-    std::memcpy(ip.src.data(), data + 8,  16);
-    std::memcpy(ip.dst.data(), data + 24, 16);
+    ip.payload_length = read_u16(data + off::ipv6::PAYLOAD_LENGTH);
+    ip.next_header    = data[off::ipv6::NEXT_HEADER];
+    ip.hop_limit      = data[off::ipv6::HOP_LIMIT];
+    std::memcpy(ip.src.data(), data + off::ipv6::SRC, IPV6_ADDR_SIZE);
+    std::memcpy(ip.dst.data(), data + off::ipv6::DST, IPV6_ADDR_SIZE);
 
     out.ipv6 = ip;
     return IPV6_HEADER_SIZE;
@@ -139,26 +138,26 @@ std::optional<size_t> parse_tcp(const uint8_t* data, size_t len, ParsedPacket& o
 {
     if (len < TCP_MIN_HEADER_SIZE) return std::nullopt;
 
-    const uint8_t data_offset = data[12] >> 4;
-    if (data_offset < 5) return std::nullopt;
+    const uint8_t data_offset = data[off::tcp::DATA_OFFSET] >> VERSION_SHIFT;
+    if (data_offset < TCP_MIN_DATA_OFFSET) return std::nullopt;
 
-    const size_t header_length = static_cast<size_t>(data_offset) * 4;
+    const size_t header_length = static_cast<size_t>(data_offset) * WORD_SIZE;
     if (len < header_length) return std::nullopt;
 
     TcpHeader tcp;
-    tcp.src_port      = read_u16(data);
-    tcp.dst_port      = read_u16(data + 2);
-    tcp.seq           = read_u32(data + 4);
-    tcp.ack           = read_u32(data + 8);
+    tcp.src_port      = read_u16(data + off::tcp::SRC_PORT);
+    tcp.dst_port      = read_u16(data + off::tcp::DST_PORT);
+    tcp.seq           = read_u32(data + off::tcp::SEQ);
+    tcp.ack           = read_u32(data + off::tcp::ACK);
     tcp.header_length = static_cast<uint8_t>(header_length);
 
-    const uint8_t f = data[13];
-    tcp.flags.fin = (f & 0x01) != 0;
-    tcp.flags.syn = (f & 0x02) != 0;
-    tcp.flags.rst = (f & 0x04) != 0;
-    tcp.flags.psh = (f & 0x08) != 0;
-    tcp.flags.ack = (f & 0x10) != 0;
-    tcp.flags.urg = (f & 0x20) != 0;
+    const uint8_t f = data[off::tcp::FLAGS];
+    tcp.flags.fin = (f & TCP_FLAG_FIN) != 0;
+    tcp.flags.syn = (f & TCP_FLAG_SYN) != 0;
+    tcp.flags.rst = (f & TCP_FLAG_RST) != 0;
+    tcp.flags.psh = (f & TCP_FLAG_PSH) != 0;
+    tcp.flags.ack = (f & TCP_FLAG_ACK) != 0;
+    tcp.flags.urg = (f & TCP_FLAG_URG) != 0;
 
     out.tcp = tcp;
     return header_length;
@@ -170,9 +169,9 @@ std::optional<size_t> parse_udp(const uint8_t* data, size_t len, ParsedPacket& o
     if (len < UDP_HEADER_SIZE) return std::nullopt;
 
     UdpHeader udp;
-    udp.src_port = read_u16(data);
-    udp.dst_port = read_u16(data + 2);
-    udp.length   = read_u16(data + 4);
+    udp.src_port = read_u16(data + off::udp::SRC_PORT);
+    udp.dst_port = read_u16(data + off::udp::DST_PORT);
+    udp.length   = read_u16(data + off::udp::LENGTH);
 
     out.udp = udp;
     return UDP_HEADER_SIZE;
@@ -184,8 +183,8 @@ std::optional<size_t> parse_icmp(const uint8_t* data, size_t len, ParsedPacket& 
     if (len < ICMP_MIN_HEADER_SIZE) return std::nullopt;
 
     IcmpHeader icmp;
-    icmp.type = data[0];
-    icmp.code = data[1];
+    icmp.type = data[off::icmp::TYPE];
+    icmp.code = data[off::icmp::CODE];
 
     out.icmp = icmp;
     return ICMP_MIN_HEADER_SIZE;
@@ -236,7 +235,7 @@ std::optional<ParsedPacket> parse_packet(const pcap_pkthdr& header, const uint8_
             break;
 
         default:
-            break;  // unknown EtherType: keep what we have
+            break; 
     }
 
     // Layer 4

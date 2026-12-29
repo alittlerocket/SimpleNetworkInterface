@@ -18,18 +18,19 @@ struct TrafficCounters
     }
 };
 
-// Only what the capture observes. User-chosen data (labels, groups) lives in the database.
+// Only what the capture observes
 struct Device
 {
     MacAddress mac{};
 
-    // capture timestamps (seconds + microseconds) of when it was first seen / last seen
+    // capture timestamps (sec + microsec) of when 
+    // it was first seen or last seen
     timeval first_seen{}, last_seen{};
 
-    // Lifetime totals. "sent" is counted by source MAC, "received" by destination MAC.
+    // Lifetime totals.
     TrafficCounters sent{}, received{};
 
-    // Totals since the last flush to the database; reset with reset_window().
+    // Totals
     TrafficCounters window_sent{}, window_received{};
 
     // Addresses this device has used, with when each was last seen.
