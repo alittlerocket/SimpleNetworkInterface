@@ -1,12 +1,12 @@
+#include "Address.hpp"
 #include <DeviceRegistry.hpp>
 #include <Constants.hpp>
 
+
+// simple utilities that I use for checking what kind of packet it is.
 namespace
 {
-    bool is_unicast(const MacAddress& mac) { return !(mac[0] & MAC_GROUP_BIT); }
-
-    // Only LAN addresses are attributed to a device. Packets from the router carry
-    // internet source IPs, which must not be credited to the router's MAC.
+    // Only LAN addresses are attributed to a device.
     bool is_local(const Ipv4Address& ip)
     {
         return ip[0] == IPV4_PRIVATE_A_FIRST ||
@@ -41,12 +41,17 @@ void DeviceRegistry::observe(const ParsedPacket& pkt)
     const timeval& now = pkt.timestamp;
 
     const MacAddress& src = pkt.ethernet.src;
-    if (is_unicast(src))
+    const MacAddress& dst = pkt.ethernet.dst;
+    const Delivery src_delivery = src.delivery();
+    const Delivery dst_delivery = dst.delivery();
+
+    // A group bit in the source MAC means a malformed frame; skip it.
+    if (src_delivery == Delivery::Unicast)
     {
         Device& dev = get_or_add(src, now);
         dev.last_seen = now;
-        dev.sent.add(pkt.wire_length);
-        dev.window_sent.add(pkt.wire_length);
+        dev.sent.add(dst_delivery, pkt.wire_length);
+        dev.bucket_sent.add(dst_delivery, pkt.wire_length);
 
         switch (pkt.network_protocol())
         {
@@ -64,20 +69,18 @@ void DeviceRegistry::observe(const ParsedPacket& pkt)
         }
     }
 
-    // On a mirror port, downloads arrive addressed to the device, so count those too.
-    const MacAddress& dst = pkt.ethernet.dst;
-    if (is_unicast(dst))
+    if (dst_delivery == Delivery::Unicast)
     {
         Device& dev = get_or_add(dst, now);
         dev.last_seen = now;
         dev.received.add(pkt.wire_length);
-        dev.window_received.add(pkt.wire_length);
+        dev.bucket_received.add(pkt.wire_length);
     }
 }
 
-void DeviceRegistry::reset_windows()
+void DeviceRegistry::reset_buckets()
 {
-    for (auto& [mac, dev] : _devices) dev.reset_window();
+    for (auto& [mac, dev] : _devices) dev.reset_bucket();
 }
 
 

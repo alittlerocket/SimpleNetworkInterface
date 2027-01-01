@@ -18,13 +18,14 @@ class DeviceRegistry
         // might eventualy write an API agent for this.
         void observe(const ParsedPacket& pkt);
 
-        // Call after flushing the window counters to the database.
-        void reset_windows();
+        // Call after flushing the bucket counters to the database.
+        void reset_buckets();
         
+        // getter for _devices
         const DeviceMap& get_devices() const;
 
     private:
-        // Finds the device for this MAC, adding it (first seen = now) if it's new.
+        // simple emplace method for inserting an entry to the _devices dict.
         Device& get_or_add(const MacAddress& mac, const timeval& now);
 
         DeviceMap _devices;

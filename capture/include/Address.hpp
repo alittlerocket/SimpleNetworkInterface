@@ -9,10 +9,22 @@
 
 #include <Constants.hpp>
 
+// How a frame was delivered, decided by its destination MAC.
+enum class Delivery : uint8_t
+{
+    Unicast,    // one device
+    Multicast,  // devices subscribed to a group (01:00:5e:.., 33:33:..)
+    Broadcast,  // every device (ff:ff:ff:ff:ff:ff)
+    Count,      // number of values above, for sizing arrays
+};
+
 struct MacAddress : std::array<uint8_t, MAC_SIZE>
 {
     // "aa:bb:cc:00:11:22"
     std::string to_string() const;
+
+    // Unicast if the I/G bit is clear; broadcast if all bytes are 0xFF; else multicast.
+    Delivery delivery() const;
 
     struct Hash
     {

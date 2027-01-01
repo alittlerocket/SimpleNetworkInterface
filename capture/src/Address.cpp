@@ -1,7 +1,15 @@
 #include <Address.hpp>
 
+#include <algorithm>
 #include <cstdio>
 #include <sstream>
+
+Delivery MacAddress::delivery() const
+{
+    if (std::all_of(begin(), end(), [](uint8_t b) { return b == MAC_BROADCAST_OCTET; }))
+        return Delivery::Broadcast;
+    return ((*this)[0] & MAC_GROUP_BIT) ? Delivery::Multicast : Delivery::Unicast;
+}
 
 std::string MacAddress::to_string() const
 {

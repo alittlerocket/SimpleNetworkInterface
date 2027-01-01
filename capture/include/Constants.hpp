@@ -10,6 +10,10 @@ inline constexpr size_t IPV4_ADDR_SIZE = 4;
 inline constexpr size_t IPV6_ADDR_SIZE = 16;
 inline constexpr size_t IPV6_GROUPS    = 8;   // 16-bit groups in the text form
 
+// MAC address bits. Only the destination MAC uses these; a valid source is always unicast.
+inline constexpr uint8_t MAC_GROUP_BIT       = 0x01;  // I/G bit of byte 0: set = multicast/broadcast
+inline constexpr uint8_t MAC_BROADCAST_OCTET = 0xFF;  // ff:ff:ff:ff:ff:ff = broadcast
+
 //the usual constant for mixing hashes together.
 inline constexpr uint64_t GOLDEN_RATIO_64 = 0x9e3779b97f4a7c15ULL;
 
@@ -134,9 +138,6 @@ inline constexpr uint8_t TCP_FLAG_ACK = 0x10;
 inline constexpr uint8_t TCP_FLAG_URG = 0x20;
 
 // Which addresses count as "on the LAN" (used by DeviceRegistry)
-
-// Group (multicast/broadcast) MAC addresses have the low bit of the first byte set.
-inline constexpr uint8_t MAC_GROUP_BIT = 0x01;
 
 // IPv4 private / link-local ranges
 inline constexpr uint8_t IPV4_PRIVATE_A_FIRST = 10;                 // 10.0.0.0/8
