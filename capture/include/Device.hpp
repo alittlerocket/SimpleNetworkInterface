@@ -2,6 +2,7 @@
 #define DEVICE_HPP
 
 #include "Address.hpp"
+#include "PacketTypes.hpp"
 #include <array>
 #include <cstdint>
 #include <sys/time.h>
@@ -19,26 +20,27 @@ struct TrafficCounters
     }
 };
 
-// Traffic split by how it was delivered (unicast / multicast / broadcast).
-struct DeliveryCounters
+// Traffic split by the values of an enum that ends in Count (Delivery, TransportProtocol).
+template <typename Enum>
+struct CountersBy
 {
-    std::array<TrafficCounters, static_cast<size_t>(Delivery::Count)> by_delivery{};
+    std::array<TrafficCounters, static_cast<size_t>(Enum::Count)> counts{};
 
-    void add(Delivery d, uint32_t wire_length)
+    void add(Enum e, uint32_t wire_length)
     {
-        by_delivery[static_cast<size_t>(d)].add(wire_length);
+        counts[static_cast<size_t>(e)].add(wire_length);
     }
 
-    const TrafficCounters& operator[](Delivery d) const
+    const TrafficCounters& operator[](Enum e) const
     {
-        return by_delivery[static_cast<size_t>(d)];
+        return counts[static_cast<size_t>(e)];
     }
 
-    // All delivery types together.
+    // All values together.
     TrafficCounters total() const
     {
         TrafficCounters t;
-        for (const auto& c : by_delivery)
+        for (const auto& c : counts)
         {
             t.packets += c.packets;
             t.bytes   += c.bytes;
@@ -46,6 +48,12 @@ struct DeliveryCounters
         return t;
     }
 };
+
+// unicast / multicast / broadcast
+using DeliveryCounters = CountersBy<Delivery>;
+
+// tcp / udp / icmp / other (TransportProtocol::None: ARP, unknown, later IP fragments)
+using ProtocolCounters = CountersBy<TransportProtocol>;
 
 // Only what the capture observes
 struct Device
@@ -64,9 +72,14 @@ struct Device
     // "received" is counted by destination MAC, so it is always unicast.
     TrafficCounters  received{};
 
-    // Totals for the current time bucket (one row in the usage table); cleared by reset_bucket().
+    // The same traffic split by transport protocol.
+    ProtocolCounters protocol_sent{}, protocol_received{};
+
+    // Totals for the current time bucket (one row in usage, and one per protocol in
+    // usage_by_protocol); cleared by reset_bucket().
     DeliveryCounters bucket_sent{};
     TrafficCounters  bucket_received{};
+    ProtocolCounters bucket_protocol_sent{}, bucket_protocol_received{};
 
     // Addresses this device has used, with when each was last seen.
     std::unordered_map<Ipv4Address, timeval, Ipv4Address::Hash> ipv4{};
@@ -76,6 +89,8 @@ struct Device
     {
         bucket_sent = {};
         bucket_received = {};
+        bucket_protocol_sent = {};
+        bucket_protocol_received = {};
     }
 };
 

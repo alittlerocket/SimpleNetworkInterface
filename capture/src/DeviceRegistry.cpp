@@ -44,6 +44,7 @@ void DeviceRegistry::observe(const ParsedPacket& pkt)
     const MacAddress& dst = pkt.ethernet.dst;
     const Delivery src_delivery = src.delivery();
     const Delivery dst_delivery = dst.delivery();
+    const TransportProtocol protocol = pkt.transport_protocol();
 
     // A group bit in the source MAC means a malformed frame; skip it.
     if (src_delivery == Delivery::Unicast)
@@ -52,6 +53,8 @@ void DeviceRegistry::observe(const ParsedPacket& pkt)
         dev.last_seen = now;
         dev.sent.add(dst_delivery, pkt.wire_length);
         dev.bucket_sent.add(dst_delivery, pkt.wire_length);
+        dev.protocol_sent.add(protocol, pkt.wire_length);
+        dev.bucket_protocol_sent.add(protocol, pkt.wire_length);
 
         switch (pkt.network_protocol())
         {
@@ -75,6 +78,8 @@ void DeviceRegistry::observe(const ParsedPacket& pkt)
         dev.last_seen = now;
         dev.received.add(pkt.wire_length);
         dev.bucket_received.add(pkt.wire_length);
+        dev.protocol_received.add(protocol, pkt.wire_length);
+        dev.bucket_protocol_received.add(protocol, pkt.wire_length);
     }
 }
 

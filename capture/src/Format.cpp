@@ -136,6 +136,8 @@ std::string ParsedPacket::to_string() const
                     proto = "proto " + std::to_string(is_v6 ? ipv6->next_header
                                                             : ipv4->protocol);
                     break;
+                case TransportProtocol::Count:
+                    break;  // not a real protocol
             }
 
             const std::string src = is_v6 ? ipv6->src.to_string() : ipv4->src.to_string();

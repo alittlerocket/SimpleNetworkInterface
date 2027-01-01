@@ -148,6 +148,7 @@ enum class TransportProtocol : uint8_t
     Tcp,
     Udp,
     Icmp,
+    Count,  // number of values above, for sizing arrays
 };
 
 // The result of decoding one captured packet
